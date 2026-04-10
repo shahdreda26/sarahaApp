@@ -1,10 +1,9 @@
 import nodemailer from "nodemailer";
-import { email, password } from "../../config/email.config.js";
+import { email, password } from "../../../../config/config.service.js";
 
 export const sendEmail = async ({to,subject,html,attachments}) => {
 
 const transporter = nodemailer.createTransport({
- 
   // host: "smtp.gmail.com",
   // port: 587,
   // secure: false, //if true the port should be 465 & false for 587
@@ -26,4 +25,8 @@ const transporter = nodemailer.createTransport({
 
   return info.accepted.length > 0 ? "Email sent successfully" : "Failed to send email";
 
+}
+
+export const generateOtp = async() => {
+    return Math.floor(Math.random()*900000+100000)
 }

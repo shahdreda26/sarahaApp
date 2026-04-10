@@ -9,8 +9,11 @@ import { OAuth2Client } from "google-auth-library"
 import { refresh_secret_key, salt_rounds, secret_key } from "../../../config/config.service.js"
 import cloudinary from "../../common/utils/cloudinary.js"
 import { randomUUID } from "crypto"
-import { keys, setValue,deleteKey ,get_token,revoke_prefix,getValue} from "../../db/redis/redis.service.js"
-import { send } from "process"
+import {otp_key, keys, setValue,deleteKey ,get_token,revoke_prefix,getValue} from "../../db/redis/redis.service.js"
+import { generateOtp } from "../../common/utils/email/send.email.js"
+import {sendEmail} from "../../common/utils/email/send.email.js"
+
+
 
 export const signUp = async (req, res, next) => {
     const { userName, email, password, cpassword, gender, phone } = req.body
@@ -40,20 +43,46 @@ export const signUp = async (req, res, next) => {
             password: Hash({ plainText: password, salt_rounds: salt_rounds }),
             gender,
             phone: encrypt(phone),
-            profilePicture: req.file ? { secure_url, public_id } : null
+            //profilePicture: req.file ? { secure_url, public_id } : null
             //profilePicture: req.file.path, /single
             // profilePicture : req.files.attachment[0].path, // path خد اول فايل  منه ال attachment2بتاعه اسمه fieldname خد الفايل الى & fileds , maxcount = 1 
             // coverPicture: arr_paths 
         }
     })
-
+    const otp = await generateOtp()
     sendEmail({
         to: email,
         subject: "welcome to saraha app",
         html: `<h1> welcome ${userName} to saraha app your otp is ${otp} </h1>`
     })
+    await setValue({key:otp_key(email) , value:Hash({ plainText: `${otp}`, salt_rounds: salt_rounds }), ttl:60*3})// cash لمده دقيقتين 
 
     successResponse({ res, statusCode: 201, message: "success singup", data: user })
+}
+
+export const confirmEmail = async (req, res, next) => {
+    const { email, code } = req.body
+
+    const optExist = await getValue(otp_key({email}))
+
+    if (!optExist) {
+        throw new Error("otp expired or invalid", { cause: 400 });
+    }
+
+    if (!compareHash({ plainText: `${code}`, hashText: optExist })) {
+        throw new Error("invalid otp", { cause: 400 });
+    }
+    const user = await db_service.find_and_update({
+        model: userModel,
+        filter: { email ,provider: enums.providerEnum.system, confirmed: {$exists: false} },  // معندهوش الconfirmed field   
+        update: { confirmed: true }, 
+        options: { new: true }
+    })  
+    if(!user){
+        throw new Error("user not exist", { cause: 400 });
+    }
+    await deleteKey({ key: otp_key({email}) })//confirm هيبقى ملوش لازمه بعد الوقت الى انا محددهفعشان كدا همسحه وهيبقى بعد اول 
+    successResponse({ res, statusCode: 201, message: "email confirmed successfully", data: user })
 }
 
 export const signUpWithGmail = async (req, res, next) => {
@@ -106,7 +135,13 @@ export const signUpWithGmail = async (req, res, next) => {
 
 export const signIn = async (req, res, next) => {
     const { email, password } = req.body
-    const user = await db_service.find_one({ model: userModel, filter: { email } })
+    const user = await db_service.find_one({ 
+        model: userModel, 
+        filter: {
+            email , 
+            confirmed: { $exists: true } , 
+            provider: enums.providerEnum.system}
+     })
     if (!user) {
         throw new Error("user not exist", { cause: 400 });
     }

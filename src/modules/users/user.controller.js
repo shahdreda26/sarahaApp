@@ -32,3 +32,6 @@ userRouter.patch("/update-profile",authentication,schemaValidation(uv.updateProf
 userRouter.patch("/update-password",authentication,schemaValidation(uv.updatePasswordSchema), us.updatePassword);
 
 userRouter.post("/log-out", authentication, us.logout);
+
+
+userRouter.patch("/confirm-email",schemaValidation(uv.confirmEmailSchema), us.confirmEmail);

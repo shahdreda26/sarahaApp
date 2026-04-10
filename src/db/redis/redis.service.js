@@ -6,6 +6,12 @@ export const get_token =(userId)=>{
     return `revoke_token::${userId}` // revoke_token::485632586586=userId 
 }
 
+
+export const otp_key =(email)=>{
+    return `otp::${email}`
+ }
+
+
 export const setValue = async ({key, value,ttl}) => {
 
     try{

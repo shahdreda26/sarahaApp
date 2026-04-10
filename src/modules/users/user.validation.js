@@ -48,4 +48,11 @@ export const updatePasswordSchema={
             cpassword : joi.string().required().valid(joi.ref("newPassword"))
     }).required()
     }
+
+export const confirmEmailSchema={
+    body: joi.object({
+        email:general_rule.email.required(),
+        otp:joi.string().length(6).regex(/^[0-9]+$/).required()
+    }).required()
+}   
       
