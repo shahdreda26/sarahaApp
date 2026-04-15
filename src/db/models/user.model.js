@@ -6,7 +6,7 @@ export const userSchema = new mongoose.Schema({
         type:String,
         required:true,
         minlength:3,
-        maxlength:10,
+        maxlength:20,
         trim:true //بتمسحلى المسافات الخارجيه فقط انما الداخليه بتسيبها زى ما هى
 },
    lastName:{

@@ -4,8 +4,7 @@ export const create= async ({model,data}={}) => {// {model,data}={} عشان ا�
     return await model.create(data);
  }   
 
- 
-export const find_one= async ({model,filter={},options={},select=""}={}) => {//filter={}--> عشان لو مدخلتش حاجه ميدينش ايرور
+ export const find_one= async ({model,filter={},options={},select=""}={}) => {//filter={}--> عشان لو مدخلتش حاجه ميدينش ايرور
    const doc =  model.findOne(filter);
     if(options.populate){
          doc.populate(options.populate);//  بتظهرلى معلومات البوست مثلا وكل ما يخص اليوزر دا join زى ال 
@@ -23,18 +22,15 @@ export const find_one= async ({model,filter={},options={},select=""}={}) => {//f
     return await doc.exec();//نفذلى الكلام دا كله بقى
  }  
 
-
 export const update_one= async ({model,filter={},update={},options={}}={}) => {
    const doc =  model.updateOne(filter,update,{runValidators:true,...options});//runValidators-->لو اى شرط مش متحقق هيدينى ايرورmax - min - required - enum زى ال Validation بتتحقق من ال
     return await doc.exec();
  }  
 
-
-export const find_and_update = async ({model,filter={},update={},options={}}={}) => {
+ export const find_and_update = async ({model,filter={},update={},options={}}={}) => {
    const doc =  model.findOneAndUpdate(filter,update,{new:true,runValidators:true,...options});//new:true--> return data after update
     return await doc.exec();
  }  
-
 
  export const find_by_id= async ({model,filter={},options={},select=""}={}) => {//filter={}--> عشان لو مدخلتش حاجه ميدينش ايرور
    const doc =  model.findById(filter);
@@ -56,4 +52,8 @@ export const find_and_update = async ({model,filter={},update={},options={}}={})
 
  export const delete_many  = async ({model,filter={}}={}) => {
     return await model.deleteMany(filter);
+ }
+
+ export const find  = async ({model,filter={}}={}) => {
+    return await model.find(filter);
  }

@@ -9,15 +9,45 @@ import { OAuth2Client } from "google-auth-library"
 import { refresh_secret_key, salt_rounds, secret_key } from "../../../config/config.service.js"
 import cloudinary from "../../common/utils/cloudinary.js"
 import { randomUUID } from "crypto"
-import {otp_key, keys, setValue,deleteKey ,get_token,revoke_prefix,getValue} from "../../db/redis/redis.service.js"
+import { otp_key, keys, setValue, deleteKey, get_token, revoke_prefix, getValue, ttl, max_otp_key, block_otp_key, incr } from "../../db/redis/redis.service.js"
 import { generateOtp } from "../../common/utils/email/send.email.js"
-import {sendEmail} from "../../common/utils/email/send.email.js"
+import { sendEmail } from "../../common/utils/email/send.email.js"
+import { eventEmitter } from "../../common/utils/email/email.event.js"
+import { emailTemplate } from "../../common/utils/email/email.template.js"
+import { emailEnum } from "../../common/enum/email.enum.js"
 
 
+
+export const sendEmailOtp = async ({email,subject} = {}) => {
+    const isBlocked = await ttl(block_otp_key({ email })) //blocked or not  هل انت
+    if (isBlocked > 0) {
+        throw new Error(`blocked , try again after ${isBlocked} second`);
+    }
+    const otpTtl = await ttl(otp_key({ email,subject }))//check مكنش عنده  otp قديم
+    if (otpTtl > 0) {
+        throw new Error(`you can resend otp after ${otpTtl} second`);
+    }
+    const maxOtp = await getValue(max_otp_key({ email }))//check على عدد المحاولات
+    if (maxOtp >= 3) {
+        await setValue({ key: block_otp_key({email}), value: 1, ttl: 60 })
+        throw new Error("you have exceeded the maximum number");
+    }
+
+    const otp = await generateOtp()
+    eventEmitter.emit(emailEnum.confirmEmail, async () => {
+        sendEmail({
+            to: email,
+            subject: "welcome to saraha app",
+            html: emailTemplate(otp)
+        })
+        await setValue({ key: otp_key({email,subject}), value: Hash({ plainText: `${otp}`, salt_rounds: salt_rounds }), ttl: 60 * 3 })
+        await incr(max_otp_key({ email }))
+    })
+}
 
 export const signUp = async (req, res, next) => {
     const { userName, email, password, cpassword, gender, phone } = req.body
-    
+
     if (req.file) {
         const { secure_url, public_id } = await cloudinary.uploader.upload(req.file.path, {// await --> error promise
             folder: "saraha_app/users",// if folder exist add photo if not exist create it
@@ -49,13 +79,20 @@ export const signUp = async (req, res, next) => {
             // coverPicture: arr_paths 
         }
     })
+
     const otp = await generateOtp()
-    sendEmail({
-        to: email,
-        subject: "welcome to saraha app",
-        html: `<h1> welcome ${userName} to saraha app your otp is ${otp} </h1>`
+
+    eventEmitter.emit(emailEnum.confirmEmail, async () => {
+        sendEmail({
+            to: email,
+            subject: "welcome to saraha app",
+            html: emailTemplate(otp)
+        })
+        await setValue({ key: otp_key({email,subject:emailEnum.confirmEmail}), value: Hash({ plainText: `${otp}`, salt_rounds: salt_rounds }), ttl: 60 * 3 })// cash لمده دقيقتين 
+        await setValue({ key: max_otp_key({email}), value: 1, ttl: 60 })
+
     })
-    await setValue({key:otp_key(email) , value:Hash({ plainText: `${otp}`, salt_rounds: salt_rounds }), ttl:60*3})// cash لمده دقيقتين 
+
 
     successResponse({ res, statusCode: 201, message: "success singup", data: user })
 }
@@ -63,7 +100,7 @@ export const signUp = async (req, res, next) => {
 export const confirmEmail = async (req, res, next) => {
     const { email, code } = req.body
 
-    const optExist = await getValue(otp_key({email}))
+    const optExist = await getValue(otp_key({ email }))
 
     if (!optExist) {
         throw new Error("otp expired or invalid", { cause: 400 });
@@ -74,14 +111,14 @@ export const confirmEmail = async (req, res, next) => {
     }
     const user = await db_service.find_and_update({
         model: userModel,
-        filter: { email ,provider: enums.providerEnum.system, confirmed: {$exists: false} },  // معندهوش الconfirmed field   
-        update: { confirmed: true }, 
+        filter: { email, provider: enums.providerEnum.system, confirmed: { $exists: false } },  // معندهوش الconfirmed field   
+        update: { confirmed: true },
         options: { new: true }
-    })  
-    if(!user){
+    })
+    if (!user) {
         throw new Error("user not exist", { cause: 400 });
     }
-    await deleteKey({ key: otp_key({email}) })//confirm هيبقى ملوش لازمه بعد الوقت الى انا محددهفعشان كدا همسحه وهيبقى بعد اول 
+    await deleteKey({ key: otp_key({ email ,subject:emailEnum.confirmEmail}) })//confirm هيبقى ملوش لازمه بعد الوقت الى انا محددهفعشان كدا همسحه وهيبقى بعد اول 
     successResponse({ res, statusCode: 201, message: "email confirmed successfully", data: user })
 }
 
@@ -135,13 +172,14 @@ export const signUpWithGmail = async (req, res, next) => {
 
 export const signIn = async (req, res, next) => {
     const { email, password } = req.body
-    const user = await db_service.find_one({ 
-        model: userModel, 
+    const user = await db_service.find_one({
+        model: userModel,
         filter: {
-            email , 
-            confirmed: { $exists: true } , 
-            provider: enums.providerEnum.system}
-     })
+            email,
+            confirmed: { $exists: true },
+            provider: enums.providerEnum.system
+        }
+    })
     if (!user) {
         throw new Error("user not exist", { cause: 400 });
     }
@@ -180,18 +218,18 @@ export const signIn = async (req, res, next) => {
 }
 
 export const getProfile = async (req, res, next) => {// انت متسجل عندى اصلا وبتبعتلى توكين عشان اقدر اجيب البروفايل بتاعك من خلال التوكين الى انت بعتهولى 
-   
+
     const key = `profile :: ${req.user._id}`
-    
+
     console.log("from cash");
     const userExist = await getValue(key)// هل البروفايل موجود عندى فى الكاش ولا لا
-    
-    if(userExist){
+
+    if (userExist) {
         return successResponse({ res, statusCode: 201, message: "success profile from cache", data: userExist })//لو موجود هيرجعهولى
     }//لو لا هيجيبه من الداتابيز ويخزنه فى الكاش عشان المرات الجاية لو حد طلب البروفايل بتاعه يجيبه من الكاش اسرع
     console.log("from db");
-    await setValue({key, value:req.user, ttl:60})// 1 min cache in redis
-        successResponse({ res, statusCode: 201, message: "success profile", data: req.user })
+    await setValue({ key, value: req.user, ttl: 60 })// 1 min cache in redis
+    successResponse({ res, statusCode: 201, message: "success profile"})
 }
 
 // يعنى نهال عايزه بروفايل حبيبه فانا هاخده كوبى ابعته لنهال فنهال تقدر تدخل عليه 
@@ -205,6 +243,25 @@ export const shareProfile = async (req, res, next) => {// انت متسجل عن
     user.phone = decrypt(user.phone) // عشان يفك تهيش الرقم ويظهرلى الرقم عادى0120 00 00 000 
 
     successResponse({ res, data: user })
+}
+
+export const updateProfile = async (req, res, next) => {
+
+    let { userName, gender, phone, age } = req.body
+
+    if (phone) {
+        phone = encrypt(phone)
+    }
+
+    const user = await db_service.find_and_update({
+        model: userModel, filter: { _id: req.user._id },
+        update: { userName, gender, phone, age }, options: { new: true }// عشان يرجعلى الداتا بعد التحديث   
+    })
+    if (!user) {
+        return next(new Error("user not exist"))
+    }
+    deleteKey(`profile :: ${req.user._id}`) // عشان امسح البروفايل القديم من الكاش واعمل update للبروفايل من جديد فى الكاش عشان لما حد يطلب البروفايل بتاعه يجيبه من الكاش اسرع
+    return successResponse({ res, message: "profile updated successfully", data: user })
 }
 
 // api الى هيبعتلى عليها ال refresh token عشان يقدر generate access token جديد
@@ -253,26 +310,7 @@ export const refreshToken = async (req, res, next) => {
 
 }
 
-export const updateProfile = async (req, res, next) => {// Eng.ali
-    
-    let { userName, gender, phone, age } = req.body
-
-    if (phone) {
-        phone = encrypt(phone)
-    }
-    
-    const user = await db_service.find_and_update({
-        model: userModel, filter: { _id: req.user._id },
-        update: { userName, gender, phone, age }, options: { new: true }// عشان يرجعلى الداتا بعد التحديث   
-    })
-    if (!user) {
-        return next(new Error("user not exist"))
-    }
-    deleteKey(`profile :: ${req.user._id}`) // عشان امسح البروفايل القديم من الكاش واعمل update للبروفايل من جديد فى الكاش عشان لما حد يطلب البروفايل بتاعه يجيبه من الكاش اسرع
-    return successResponse({ res, message: "profile updated successfully", data: user})
-}
-
-export const updatePassword = async (req, res, next) => {//  Eng.ali
+export const updatePassword = async (req, res, next) => {//انا عارف الباسورد القديم وعايز اغيره
     let { oldPassword, newPassword } = req.body
 
     if (!compareHash({ plainText: oldPassword, hashText: req.user.password })) {
@@ -280,9 +318,57 @@ export const updatePassword = async (req, res, next) => {//  Eng.ali
     }
     const newPasswordHash = Hash({ plainText: newPassword, salt_rounds: salt_rounds })
     req.user.password = newPasswordHash
+    req.user.changeCredential = new Date() // اى حاجه ليها الباسورد القديم باظت خلاص
     await req.user.save()// عشان احفظ التغيرات الى حصلت على ال password
     successResponse({ res, message: "password updated successfully" })
 
+}
+
+export const forgetPassword = async (req, res, next) => {//انا نسيت كلمه السر وعايزه واحده جديده
+    const { email } = req.body
+    const user = await db_service.find_one({
+        model: userModel,
+        filter: {
+            email,
+            confirmed: { $exists: true },
+            provider: enums.providerEnum.system
+        }
+    })
+    if (!user) {
+        throw new Error("user not exist", { cause: 400 });
+    }
+   await sendEmailOtp({email,subject:emailEnum.forgetPassword})
+
+    successResponse({ res })
+}
+
+export const resetPassword = async (req, res, next) => { //بعد ال forget password ببعتله ال code , new password
+    const { email ,code ,newPassword} = req.body
+    const otpValue = await getValue(otp_key({email,subject:emailEnum.forgetPassword})) // هل كان موجود عندى ولا لا
+    if(!otpValue){
+        throw new Error("otp expire");   
+    }
+    if(!compareHash({plainText:code , hashText:otpValue})){// هل القيمه الى موجوده زى الى داخله
+        throw new Error("invalid otp");
+    }
+
+    const user = await db_service.find_and_update({
+        model: userModel,
+        filter: {
+            email,
+            confirmed: { $exists: true },
+            provider: enums.providerEnum.system
+        },
+        update :{
+            password: Hash({plainText:newPassword}),
+            changeCredential:new Date()
+        }
+    })
+    if (!user) {
+        throw new Error("user not exist", { cause: 400 });
+    }
+    await deleteKey(otp_key({email,subject:emailEnum.forgetPassword}))// امسح القديم لانى مش محتاجه عندى خلاص
+    successResponse({ res })
 }
 
 export const logout = async (req, res, next) => { //هل انت عايزه يخرج من كل الاجهزه ولا من جهاز معين ؟ 
@@ -298,23 +384,38 @@ export const logout = async (req, res, next) => { //هل انت عايزه يخ�
 
     } else {//هخزن عندى معلومات revoketoken دا 
         await setValue({
-            key:revoke_prefix({ userId:req.user._id,tokenId:req.decoded.jti}), // revoke_token::485632586586=userId ::21485254865324=tokenId
-            value:`${req.decoded.jti}`,
+            key: revoke_prefix({ userId: req.user._id, tokenId: req.decoded.jti }), // revoke_token::485632586586=userId ::21485254865324=tokenId
+            value: `${req.decoded.jti}`,
             ttl: `${req.decoded.exp - Math.floor(Date.now() / 1000)}` // expired time - current time & floor 5.5 = 5 & /1000 convert to second
-        })}
+        })
+    }
     successResponse({ res, message: "logout successfully" })
 }
- //else دا اخر جزء فى ال logout--> await db_service.create({// بخزن فى الداتا بيز 
-        //     model: revokeTokenModel,
-        //     data: {
-        //         tokenId: req.decoded.jti,
-        //         userId: req.user._id,
-        //         expireAt: new Date(req.decoded.exp * 1000)
-        //     }
-        // }) // *1000 = millisecond
+//else دا اخر جزء فى ال logout--> await db_service.create({// بخزن فى الداتا بيز 
+//     model: revokeTokenModel,
+//     data: {
+//         tokenId: req.decoded.jti,
+//         userId: req.user._id,
+//         expireAt: new Date(req.decoded.exp * 1000)
+//     }
+// }) // *1000 = millisecond
+
+export const resendOtp = async (req, res, next) => {
+    const { email } = req.body
+
+
+    const user = await db_service.find_one({
+        model: userModel,
+        filter: { email, provider: enums.providerEnum.system, confirmed: { $exists: false } }  // معندهوش الconfirmed field   
+    })
+    if (!user) {
+        throw new Error("user not exist", { cause: 400 });
+    }
+    await sendEmailOtp({email,subject:emailEnum.confirmEmail})
+    successResponse({ res })
+
+}
 
 
 
 
-
-        

@@ -1,2 +1,6 @@
 auth.txt
 node_modules
+uploads
+config/.env.development
+config/.env.production
+

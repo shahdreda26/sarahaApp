@@ -15,3 +15,4 @@ export const secret_key = process.env.SECRET_KEY
 export const refresh_secret_key= process.env.REFRESH_SECRET_KEY
 export const email= process.env.EMAIL
 export const password= process.env.PASSWORD
+export const white_list = process.env.WHITE_LIST?.split(",") || []

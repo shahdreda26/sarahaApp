@@ -4,7 +4,7 @@ import { general_rule } from "../../common/utils/generalRules.js"
 
 export const signupSchema= {
     body: joi.object({
-        userName : joi.string().required().min(5).trim(),
+        userName : joi.string().required().min(3).trim(),
         email:general_rule.email.required(),
         password:general_rule.password.required(),// هنا بقوله ابدا على الاقل برقم وبعدين على الاقل حرف صغير وبعدين على الاقل حرف كبير واى 8 حروف واقف 
         cpassword:general_rule.cpassword.required(),
@@ -23,6 +23,14 @@ export const loginSchema={
     // query: joi.object({
     //     x:joi.number().min(5).max(10).required()
     // }).required(),
+}
+
+export const resetPasswordSchema={
+    body:loginSchema.body.append({
+        otp:joi.string().length(6).regex(/^[0-9]+$/).required(),
+        cpassword:general_rule.cpassword.required(),
+
+    }).required()
 }
 
 export const shareProfileSchema={
@@ -55,4 +63,10 @@ export const confirmEmailSchema={
         otp:joi.string().length(6).regex(/^[0-9]+$/).required()
     }).required()
 }   
+
+export const resendOtpSchema={
+    body:joi.object({
+        email:general_rule.email.required()
+    }).required()
+}
       
