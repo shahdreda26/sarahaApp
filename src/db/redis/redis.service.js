@@ -1,24 +1,24 @@
 import { emailEnum } from "../../common/enum/email.enum"
 
-export const revoke_prefix = ({userId, tokenId}) => {//دا ما هى الا عشان مغلطش وانا بكتب الكى من مكان للتانى
+export const revoke_prefix = ({ userId, tokenId }) => {//دا ما هى الا عشان مغلطش وانا بكتب الكى من مكان للتانى
     return `revoke_token::${userId}::${tokenId}` // revoke_token::485632586586=userId ::21485254865324=tokenId
 }
 
-export const get_token = ({userId}) => {
+export const get_token = ({ userId }) => {
     return `revoke_token::${userId}` // revoke_token::485632586586=userId 
 }
 
 
-export const otp_key = ({email,subject= emailEnum.confirmEmail}) => {
+export const otp_key = ({ email, subject = emailEnum.confirmEmail }) => {
     return `otp::${email} :: ${subject}`
 }
 
-export const max_otp_key = ({email}) => {
-    return `${otp_key({email})} ::max_tries`
+export const max_otp_key = ({ email }) => {
+    return `${otp_key({ email })} ::max_tries`
 }
 
-export const block_otp_key = ({email}) => {
-    return `${otp_key({email})} ::block`
+export const block_otp_key = ({ email }) => {
+    return `${otp_key({ email })} ::block`
 }
 
 export const setValue = async ({ key, value, ttl }) => {

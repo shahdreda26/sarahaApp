@@ -18,18 +18,18 @@ import { emailEnum } from "../../common/enum/email.enum.js"
 
 
 
-export const sendEmailOtp = async ({email,subject} = {}) => {
+export const sendEmailOtp = async ({ email, subject } = {}) => {
     const isBlocked = await ttl(block_otp_key({ email })) //blocked or not  هل انت
     if (isBlocked > 0) {
         throw new Error(`blocked , try again after ${isBlocked} second`);
     }
-    const otpTtl = await ttl(otp_key({ email,subject }))//check مكنش عنده  otp قديم
+    const otpTtl = await ttl(otp_key({ email, subject }))//check مكنش عنده  otp قديم
     if (otpTtl > 0) {
         throw new Error(`you can resend otp after ${otpTtl} second`);
     }
     const maxOtp = await getValue(max_otp_key({ email }))//check على عدد المحاولات
     if (maxOtp >= 3) {
-        await setValue({ key: block_otp_key({email}), value: 1, ttl: 60 })
+        await setValue({ key: block_otp_key({ email }), value: 1, ttl: 60 })
         throw new Error("you have exceeded the maximum number");
     }
 
@@ -40,7 +40,7 @@ export const sendEmailOtp = async ({email,subject} = {}) => {
             subject: "welcome to saraha app",
             html: emailTemplate(otp)
         })
-        await setValue({ key: otp_key({email,subject}), value: Hash({ plainText: `${otp}`, salt_rounds: salt_rounds }), ttl: 60 * 3 })
+        await setValue({ key: otp_key({ email, subject }), value: Hash({ plainText: `${otp}`, salt_rounds: salt_rounds }), ttl: 60 * 3 })
         await incr(max_otp_key({ email }))
     })
 }
@@ -88,8 +88,8 @@ export const signUp = async (req, res, next) => {
             subject: "welcome to saraha app",
             html: emailTemplate(otp)
         })
-        await setValue({ key: otp_key({email,subject:emailEnum.confirmEmail}), value: Hash({ plainText: `${otp}`, salt_rounds: salt_rounds }), ttl: 60 * 3 })// cash لمده دقيقتين 
-        await setValue({ key: max_otp_key({email}), value: 1, ttl: 60 })
+        await setValue({ key: otp_key({ email, subject: emailEnum.confirmEmail }), value: Hash({ plainText: `${otp}`, salt_rounds: salt_rounds }), ttl: 60 * 3 })// cash لمده دقيقتين 
+        await setValue({ key: max_otp_key({ email }), value: 1, ttl: 60 })
 
     })
 
@@ -118,7 +118,7 @@ export const confirmEmail = async (req, res, next) => {
     if (!user) {
         throw new Error("user not exist", { cause: 400 });
     }
-    await deleteKey({ key: otp_key({ email ,subject:emailEnum.confirmEmail}) })//confirm هيبقى ملوش لازمه بعد الوقت الى انا محددهفعشان كدا همسحه وهيبقى بعد اول 
+    await deleteKey({ key: otp_key({ email, subject: emailEnum.confirmEmail }) })//confirm هيبقى ملوش لازمه بعد الوقت الى انا محددهفعشان كدا همسحه وهيبقى بعد اول 
     successResponse({ res, statusCode: 201, message: "email confirmed successfully", data: user })
 }
 
@@ -229,7 +229,7 @@ export const getProfile = async (req, res, next) => {// انت متسجل عند
     }//لو لا هيجيبه من الداتابيز ويخزنه فى الكاش عشان المرات الجاية لو حد طلب البروفايل بتاعه يجيبه من الكاش اسرع
     console.log("from db");
     await setValue({ key, value: req.user, ttl: 60 })// 1 min cache in redis
-    successResponse({ res, statusCode: 201, message: "success profile"})
+    successResponse({ res, statusCode: 201, message: "success profile" })
 }
 
 // يعنى نهال عايزه بروفايل حبيبه فانا هاخده كوبى ابعته لنهال فنهال تقدر تدخل عليه 
@@ -337,18 +337,18 @@ export const forgetPassword = async (req, res, next) => {//انا نسيت كل�
     if (!user) {
         throw new Error("user not exist", { cause: 400 });
     }
-   await sendEmailOtp({email,subject:emailEnum.forgetPassword})
+    await sendEmailOtp({ email, subject: emailEnum.forgetPassword })
 
     successResponse({ res })
 }
 
 export const resetPassword = async (req, res, next) => { //بعد ال forget password ببعتله ال code , new password
-    const { email ,code ,newPassword} = req.body
-    const otpValue = await getValue(otp_key({email,subject:emailEnum.forgetPassword})) // هل كان موجود عندى ولا لا
-    if(!otpValue){
-        throw new Error("otp expire");   
+    const { email, code, newPassword } = req.body
+    const otpValue = await getValue(otp_key({ email, subject: emailEnum.forgetPassword })) // هل كان موجود عندى ولا لا
+    if (!otpValue) {
+        throw new Error("otp expire");
     }
-    if(!compareHash({plainText:code , hashText:otpValue})){// هل القيمه الى موجوده زى الى داخله
+    if (!compareHash({ plainText: code, hashText: otpValue })) {// هل القيمه الى موجوده زى الى داخله
         throw new Error("invalid otp");
     }
 
@@ -359,15 +359,15 @@ export const resetPassword = async (req, res, next) => { //بعد ال forget pa
             confirmed: { $exists: true },
             provider: enums.providerEnum.system
         },
-        update :{
-            password: Hash({plainText:newPassword}),
-            changeCredential:new Date()
+        update: {
+            password: Hash({ plainText: newPassword }),
+            changeCredential: new Date()
         }
     })
     if (!user) {
         throw new Error("user not exist", { cause: 400 });
     }
-    await deleteKey(otp_key({email,subject:emailEnum.forgetPassword}))// امسح القديم لانى مش محتاجه عندى خلاص
+    await deleteKey(otp_key({ email, subject: emailEnum.forgetPassword }))// امسح القديم لانى مش محتاجه عندى خلاص
     successResponse({ res })
 }
 
@@ -411,7 +411,7 @@ export const resendOtp = async (req, res, next) => {
     if (!user) {
         throw new Error("user not exist", { cause: 400 });
     }
-    await sendEmailOtp({email,subject:emailEnum.confirmEmail})
+    await sendEmailOtp({ email, subject: emailEnum.confirmEmail })
     successResponse({ res })
 
 }

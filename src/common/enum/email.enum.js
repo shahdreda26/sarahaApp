@@ -1,5 +1,5 @@
 
-export const emailEnum = {  
-    confirmEmail:"confirmEmail",
-    forgetPassword:"forgetPassword"
+export const emailEnum = {
+    confirmEmail: "confirmEmail",
+    forgetPassword: "forgetPassword"
 }

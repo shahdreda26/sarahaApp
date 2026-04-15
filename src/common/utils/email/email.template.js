@@ -1,5 +1,5 @@
-export const emailTemplate =async(otp)=>{
-    return `<!DOCTYPE html>
+export const emailTemplate = async (otp) => {
+  return `<!DOCTYPE html>
           <html lang="en">
           <head>
           <meta charset="UTF-8">
@@ -101,4 +101,4 @@ export const emailTemplate =async(otp)=>{
 
           </body>
           </html>`
-          }
+}

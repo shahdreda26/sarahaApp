@@ -1,14 +1,14 @@
-export const sendEmail =async()=>{
+export const sendEmail = async () => {
     const transporter = createTransport({
-        service:"gmail",
-        auth :{
-            user : EMAIL,
-            pass :PASSWORD
+        service: "gmail",
+        auth: {
+            user: EMAIL,
+            pass: PASSWORD
         }
-    }) 
+    })
 
     const info = await transporter.sendEmail({
-        from:EMAIL,
+        from: EMAIL,
         to,
         subject,
         html,
@@ -18,6 +18,6 @@ export const sendEmail =async()=>{
     console.log("message sent :".info.messageId)
     return info.accepted.length ? true : false
 }
-export const generateOTP=async ()=>{
+export const generateOTP = async () => {
     return Math.floor(100000 + Math.random() * 900000)
 }
